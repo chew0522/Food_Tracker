@@ -1,0 +1,22 @@
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+
+import { WeightEditForm } from "@/components/settings/weight-edit-form";
+import { PageHeader } from "@/components/ui/page-header";
+
+export default function WeightSettingsPage() {
+  return (
+    <main className="space-y-5">
+      <Link
+        href="/settings"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/80 text-ink shadow-soft"
+        aria-label="Back to settings"
+      >
+        <ArrowLeft aria-hidden="true" size={20} />
+      </Link>
+
+      <PageHeader eyebrow="Edit" title="Weight" />
+      <WeightEditForm />
+    </main>
+  );
+}
