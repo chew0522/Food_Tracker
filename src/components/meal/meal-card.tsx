@@ -10,6 +10,13 @@ type MealCardProps = {
 };
 
 export function MealCard({ meal }: MealCardProps) {
+  function formatLocalTime(iso: string) {
+    const d = new Date(iso);
+    return d.toLocaleTimeString("en-US", {
+      hour: "numeric", minute: "2-digit", hour12: true,
+    });
+  }
+
   return (
     <Link
       href={`/meals/${meal.id}`}
@@ -21,7 +28,7 @@ export function MealCard({ meal }: MealCardProps) {
       <div className="min-w-0 flex-1 space-y-3">
         <p className="truncate text-base font-bold text-ink">{meal.name}</p>
         <p className="text-sm text-ink/60">
-          {getMealDateLabel(meal.loggedDate)} - {meal.loggedAt}
+          {getMealDateLabel(meal.loggedDate)} - {formatLocalTime(meal.loggedAt)}
         </p>
         <div className="grid grid-cols-3 gap-2 text-center">
           <MacroValue label="Carbs" value={`${meal.carbs}g`} />

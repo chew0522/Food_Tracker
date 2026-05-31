@@ -69,11 +69,7 @@ export async function GET(request: Request) {
       name: row.title,
       mealType: row.meal_type as MealType,
       loggedDate: `${eatenAt.getFullYear()}-${pad(eatenAt.getMonth() + 1)}-${pad(eatenAt.getDate())}`,
-      loggedAt: eatenAt.toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-      }),
+      loggedAt: row.eaten_at,
       calories: useManual ? (row.manual_calories ?? 0) : (row.ai_calories ?? 0),
       carbs: useManual ? Number(row.manual_carbs_g ?? 0) : Number(row.ai_carbs_g ?? 0),
       protein: useManual ? Number(row.manual_protein_g ?? 0) : Number(row.ai_protein_g ?? 0),

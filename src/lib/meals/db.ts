@@ -24,12 +24,7 @@ type MealRow = {
 
 function toMeal(row: MealRow): Meal {
   const eatenAt = new Date(row.eaten_at);
-  const loggedDate = eatenAt.toISOString().split("T")[0];
-  const loggedAt = eatenAt.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
+  const loggedDate = `${eatenAt.getFullYear()}-${String(eatenAt.getMonth() + 1).padStart(2, "0")}-${String(eatenAt.getDate()).padStart(2, "0")}`;
 
   const useManual = row.use_manual_values;
 
@@ -38,7 +33,7 @@ function toMeal(row: MealRow): Meal {
     name: row.title,
     mealType: row.meal_type as MealType,
     loggedDate,
-    loggedAt,
+    loggedAt: row.eaten_at,
     calories: useManual ? (row.manual_calories ?? 0) : (row.ai_calories ?? 0),
     carbs: useManual
       ? Number(row.manual_carbs_g ?? 0)
