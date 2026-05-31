@@ -96,7 +96,14 @@ export default function AddMealPage() {
     setPending(true);
     setError(null);
 
-    const body: Record<string, unknown> = { name, mealType, carbs, protein, fats, notes };
+    const d = new Date();
+    const pad = (n: number) => n.toString().padStart(2, "0");
+    const offset = -d.getTimezoneOffset();
+    const sign = offset >= 0 ? "+" : "-";
+    const tz = `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+    const localISO = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.000${tz}`;
+
+    const body: Record<string, unknown> = { name, mealType, carbs, protein, fats, notes, eatenAt: localISO };
 
     // Include photo if available
     if (photoBlob) {

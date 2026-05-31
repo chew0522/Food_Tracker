@@ -24,10 +24,11 @@ export default function DashboardPage() {
 
   const fetchData = useCallback(async () => {
     const today = new Date().toISOString().split("T")[0];
+    const tzOffset = new Date().getTimezoneOffset();
 
     const [logRes, mealsRes, profileRes] = await Promise.all([
-      fetch("/api/daily-logs"),
-      fetch(`/api/meals?date=${today}`),
+      fetch(`/api/daily-logs?date=${today}&tzOffset=${tzOffset}`),
+      fetch(`/api/meals?date=${today}&tzOffset=${tzOffset}`),
       fetch("/api/profile"),
     ]);
 
@@ -71,6 +72,7 @@ export default function DashboardPage() {
       body: JSON.stringify({
         exerciseToday,
         ...newMultipliers,
+        tzOffset: new Date().getTimezoneOffset(),
       }),
     });
 

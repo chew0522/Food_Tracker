@@ -15,6 +15,7 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const date = searchParams.get("date");
+  const tzOffset = parseInt(searchParams.get("tzOffset") ?? "0");
 
   let query = supabase
     .from("meals")
@@ -23,9 +24,15 @@ export async function GET(request: Request) {
     .order("eaten_at", { ascending: false });
 
   if (date) {
+    const dayStart = new Date(`${date}T00:00:00.000Z`);
+    dayStart.setMinutes(dayStart.getMinutes() - tzOffset);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
+    dayEnd.setMilliseconds(-1);
+
     query = query
-      .gte("eaten_at", `${date}T00:00:00.000Z`)
-      .lte("eaten_at", `${date}T23:59:59.999Z`);
+      .gte("eaten_at", dayStart.toISOString())
+      .lte("eaten_at", dayEnd.toISOString());
   }
 
   const { data, error } = await query;
@@ -87,7 +94,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json();
-  const { name, mealType, notes, carbs, protein, fats, imageBase64 } = body;
+  const { name, mealType, notes, carbs, protein, fats, imageBase64, eatenAt } = body;
 
   if (!name || !mealType) {
     return NextResponse.json({ error: "Name and meal type required" }, { status: 400 });
@@ -102,7 +109,7 @@ export async function POST(request: Request) {
       user_id: user.id,
       title: name,
       meal_type: mealType,
-      eaten_at: new Date().toISOString(),
+      eaten_at: eatenAt ?? new Date().toISOString(),
       description: notes || null,
       ai_carbs_g: carbs || 0,
       ai_protein_g: protein || 0,

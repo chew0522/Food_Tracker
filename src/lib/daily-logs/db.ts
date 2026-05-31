@@ -70,11 +70,14 @@ async function getUserAndProfile(): Promise<{ userId: string; profile: ProfileIn
   };
 }
 
-async function sumTodayMeals(userId: string, date: string) {
+async function sumTodayMeals(userId: string, date: string, tzOffset = 0) {
   const supabase = await createSupabaseServerClient();
 
-  const dayStart = `${date}T00:00:00.000Z`;
-  const dayEnd = `${date}T23:59:59.999Z`;
+  const dayStart = new Date(`${date}T00:00:00.000Z`);
+  dayStart.setMinutes(dayStart.getMinutes() - tzOffset);
+  const dayEnd = new Date(dayStart);
+  dayEnd.setDate(dayEnd.getDate() + 1);
+  dayEnd.setMilliseconds(-1);
 
   const { data: meals } = await supabase
     .from("meals")
@@ -121,12 +124,12 @@ function calculateTargets(profile: ProfileInfo, carbsMultiplier: number, protein
   };
 }
 
-export async function getTodayLog(): Promise<DailyLog | null> {
+export async function getTodayLog(date?: string, tzOffset = 0): Promise<DailyLog | null> {
   const session = await getUserAndProfile();
   if (!session) return null;
 
   const supabase = await createSupabaseServerClient();
-  const today = new Date().toISOString().split("T")[0];
+  const today = date ?? new Date().toISOString().split("T")[0];
   const { userId, profile } = session;
 
   // Try to find existing log
@@ -137,7 +140,7 @@ export async function getTodayLog(): Promise<DailyLog | null> {
     .eq("date", today)
     .maybeSingle();
 
-  const mealTotals = await sumTodayMeals(userId, today);
+  const mealTotals = await sumTodayMeals(userId, today, tzOffset);
 
   if (existing) {
     // Sync multipliers from profile defaults if they changed
@@ -208,12 +211,12 @@ export type UpdateDailyLogInput = {
   protein_multiplier?: number;
 };
 
-export async function updateTodayLog(input: UpdateDailyLogInput): Promise<DailyLog | null> {
+export async function updateTodayLog(input: UpdateDailyLogInput, date?: string, tzOffset = 0): Promise<DailyLog | null> {
   const session = await getUserAndProfile();
   if (!session) throw new Error("Not authenticated");
 
   const supabase = await createSupabaseServerClient();
-  const today = new Date().toISOString().split("T")[0];
+  const today = date ?? new Date().toISOString().split("T")[0];
   const { userId, profile } = session;
 
   // Get or create today's log
@@ -229,7 +232,7 @@ export async function updateTodayLog(input: UpdateDailyLogInput): Promise<DailyL
   const exerciseToday = input.exercise_today ?? existing?.exercise_today ?? false;
   const targetFatG = 50;
   const targets = calculateTargets(profile, Number(carbsMultiplier), Number(proteinMultiplier), targetFatG);
-  const mealTotals = await sumTodayMeals(userId, today);
+  const mealTotals = await sumTodayMeals(userId, today, tzOffset);
 
   if (existing) {
     const { data: updated } = await supabase
