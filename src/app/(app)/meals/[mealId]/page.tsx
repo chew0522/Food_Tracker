@@ -22,10 +22,6 @@ type MealDetailPageProps = {
   }>;
 };
 
-const ZOOM_STEP = 0.5;
-const MIN_ZOOM = 1;
-const MAX_ZOOM = 5;
-
 export default function MealDetailPage({ params }: MealDetailPageProps) {
   const { mealId } = use(params);
   const router = useRouter();
@@ -43,12 +39,13 @@ export default function MealDetailPage({ params }: MealDetailPageProps) {
 
         const eatenAt = new Date(row.eaten_at);
         const useManual = row.use_manual_values;
+        const pad = (n: number) => n.toString().padStart(2, "0");
 
         setMeal({
           id: row.id,
           name: row.title,
           mealType: row.meal_type,
-          loggedDate: eatenAt.toISOString().split("T")[0],
+          loggedDate: `${eatenAt.getFullYear()}-${pad(eatenAt.getMonth() + 1)}-${pad(eatenAt.getDate())}`,
           loggedAt: eatenAt.toLocaleTimeString("en-US", {
             hour: "numeric", minute: "2-digit", hour12: true,
           }),

@@ -57,6 +57,7 @@ export async function PATCH(
   if (body.name !== undefined) updates.title = body.name;
   if (body.mealType !== undefined) updates.meal_type = body.mealType;
   if (body.notes !== undefined) updates.description = body.notes;
+  if (body.eatenAt !== undefined) updates.eaten_at = body.eatenAt;
   if (body.carbs !== undefined) {
     updates.manual_carbs_g = body.carbs;
     updates.use_manual_values = true;

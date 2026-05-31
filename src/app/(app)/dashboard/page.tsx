@@ -16,6 +16,12 @@ export default function DashboardPage() {
   const [displayName, setDisplayName] = useState("");
   const [currentWeight, setCurrentWeight] = useState<{ weight: number; unit: string; loggedAt: string } | null>(null);
 
+  function getLocalDate() {
+    const d = new Date();
+    const pad = (n: number) => n.toString().padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
   const todayFormatted = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -23,7 +29,7 @@ export default function DashboardPage() {
   });
 
   const fetchData = useCallback(async () => {
-    const today = new Date().toISOString().split("T")[0];
+    const today = getLocalDate();
     const tzOffset = new Date().getTimezoneOffset();
 
     const [logRes, mealsRes, profileRes] = await Promise.all([

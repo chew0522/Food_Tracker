@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 
   if (date) {
     const dayStart = new Date(`${date}T00:00:00.000Z`);
-    dayStart.setMinutes(dayStart.getMinutes() - tzOffset);
+    dayStart.setMinutes(dayStart.getMinutes() + tzOffset);
     const dayEnd = new Date(dayStart);
     dayEnd.setDate(dayEnd.getDate() + 1);
     dayEnd.setMilliseconds(-1);
@@ -62,12 +62,13 @@ export async function GET(request: Request) {
   const meals: Meal[] = (data ?? []).map((row: any) => {
     const eatenAt = new Date(row.eaten_at);
     const useManual = row.use_manual_values;
+    const pad = (n: number) => n.toString().padStart(2, "0");
 
     return {
       id: row.id,
       name: row.title,
       mealType: row.meal_type as MealType,
-      loggedDate: eatenAt.toISOString().split("T")[0],
+      loggedDate: `${eatenAt.getFullYear()}-${pad(eatenAt.getMonth() + 1)}-${pad(eatenAt.getDate())}`,
       loggedAt: eatenAt.toLocaleTimeString("en-US", {
         hour: "numeric",
         minute: "2-digit",

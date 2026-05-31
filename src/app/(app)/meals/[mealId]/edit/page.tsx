@@ -40,6 +40,8 @@ export default function EditMealPage({ params }: EditMealPageProps) {
   const [protein, setProtein] = useState(0);
   const [fats, setFats] = useState(0);
   const [notes, setNotes] = useState("");
+  const [eatenDate, setEatenDate] = useState("");
+  const [eatenTime, setEatenTime] = useState("");
   const [aiContext, setAiContext] = useState("");
 
   // Photo state
@@ -60,6 +62,12 @@ export default function EditMealPage({ params }: EditMealPageProps) {
         setFats(Number(m.manual_fat_g ?? m.ai_fat_g ?? 0));
         setNotes(m.description ?? "");
         setExistingPhotoUrl(m.photoUrl ?? null);
+
+        // Convert UTC eaten_at to local date and time
+        const d = new Date(m.eaten_at);
+        const pad = (n: number) => n.toString().padStart(2, "0");
+        setEatenDate(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+        setEatenTime(`${pad(d.getHours())}:${pad(d.getMinutes())}`);
         setLoading(false);
       });
   }, [mealId]);
@@ -147,6 +155,16 @@ export default function EditMealPage({ params }: EditMealPageProps) {
     const body: Record<string, unknown> = {
       name, mealType, carbs, protein, fats, notes,
     };
+
+    // Build local timestamp from date + time
+    if (eatenDate && eatenTime) {
+      const d = new Date(`${eatenDate}T${eatenTime}:00`);
+      const pad = (n: number) => n.toString().padStart(2, "0");
+      const offset = -d.getTimezoneOffset();
+      const sign = offset >= 0 ? "+" : "-";
+      const tz = `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
+      body.eatenAt = `${eatenDate}T${eatenTime}:00.000${tz}`;
+    }
 
     // Include new photo if one was uploaded
     if (photoBase64) {
@@ -303,6 +321,28 @@ export default function EditMealPage({ params }: EditMealPageProps) {
               ))}
             </select>
           </label>
+
+          {/* Date & time */}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="mb-2 block text-sm font-semibold text-ink">Date</span>
+              <input
+                type="date"
+                value={eatenDate}
+                onChange={(e) => setEatenDate(e.target.value)}
+                className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base text-ink outline-none ring-herb/30 focus:ring-4"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-2 block text-sm font-semibold text-ink">Time</span>
+              <input
+                type="time"
+                value={eatenTime}
+                onChange={(e) => setEatenTime(e.target.value)}
+                className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base text-ink outline-none ring-herb/30 focus:ring-4"
+              />
+            </label>
+          </div>
 
           <div className="grid grid-cols-3 gap-3">
             <label className="block">

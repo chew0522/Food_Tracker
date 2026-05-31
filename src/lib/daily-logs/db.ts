@@ -74,17 +74,14 @@ async function sumTodayMeals(userId: string, date: string, tzOffset = 0) {
   const supabase = await createSupabaseServerClient();
 
   const dayStart = new Date(`${date}T00:00:00.000Z`);
-  dayStart.setMinutes(dayStart.getMinutes() - tzOffset);
-  const dayEnd = new Date(dayStart);
-  dayEnd.setDate(dayEnd.getDate() + 1);
-  dayEnd.setMilliseconds(-1);
+  dayStart.setMinutes(dayStart.getMinutes() + tzOffset);
 
   const { data: meals } = await supabase
     .from("meals")
     .select("ai_carbs_g, ai_protein_g, ai_fat_g, ai_calories, manual_carbs_g, manual_protein_g, manual_fat_g, manual_calories, use_manual_values")
     .eq("user_id", userId)
-    .gte("eaten_at", dayStart)
-    .lte("eaten_at", dayEnd);
+    .gte("eaten_at", dayStart.toISOString())
+    .lte("eaten_at", new Date(dayStart.getTime() + 86400000 - 1).toISOString());
 
   let totalCarbs = 0, totalProtein = 0, totalFat = 0, totalCalories = 0;
 
@@ -129,7 +126,11 @@ export async function getTodayLog(date?: string, tzOffset = 0): Promise<DailyLog
   if (!session) return null;
 
   const supabase = await createSupabaseServerClient();
-  const today = date ?? new Date().toISOString().split("T")[0];
+  const today = date ?? (() => {
+    const d = new Date();
+    const pad = (n: number) => n.toString().padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  })();
   const { userId, profile } = session;
 
   // Try to find existing log
@@ -216,7 +217,11 @@ export async function updateTodayLog(input: UpdateDailyLogInput, date?: string, 
   if (!session) throw new Error("Not authenticated");
 
   const supabase = await createSupabaseServerClient();
-  const today = date ?? new Date().toISOString().split("T")[0];
+  const today = date ?? (() => {
+    const d = new Date();
+    const pad = (n: number) => n.toString().padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  })();
   const { userId, profile } = session;
 
   // Get or create today's log
