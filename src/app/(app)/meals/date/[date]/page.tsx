@@ -1,10 +1,12 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+"use client";
+
+import { use, useEffect, useState } from "react";
 
 import { MealCard } from "@/components/meal/meal-card";
+import { BackLink } from "@/components/ui/back-link";
 import { PageHeader } from "@/components/ui/page-header";
 import { formatMealDate, formatMealDay } from "@/lib/meals";
-import { getMeals } from "@/lib/meals/db";
+import type { Meal } from "@/types/meal";
 
 type MealsByDatePageProps = {
   params: Promise<{
@@ -12,30 +14,37 @@ type MealsByDatePageProps = {
   }>;
 };
 
-export default async function MealsByDatePage({ params }: MealsByDatePageProps) {
-  const { date } = await params;
-  const meals = await getMeals(date);
+export default function MealsByDatePage({ params }: MealsByDatePageProps) {
+  const { date } = use(params);
+  const [meals, setMeals] = useState<Meal[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`/api/meals?date=${date}&tzOffset=${new Date().getTimezoneOffset()}`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setMeals(Array.isArray(data) ? data : []))
+      .finally(() => setLoading(false));
+  }, [date]);
+
+  const totalCalories = meals.reduce((sum, meal) => sum + meal.calories, 0);
 
   return (
-    <main className="space-y-5">
-      <Link
-        href="/meals"
-        className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/80 text-ink shadow-soft"
-        aria-label="Back to meal history"
-      >
-        <ArrowLeft aria-hidden="true" size={20} />
-      </Link>
+    <main className="space-y-6">
+      <BackLink href="/meals" label="Back to history" />
 
-      <PageHeader eyebrow={formatMealDay(date)} title={formatMealDate(date)} />
+      <PageHeader
+        title={formatMealDate(date)}
+        subtitle={`${formatMealDay(date)} · ${totalCalories} kcal`}
+      />
 
-      <section className="space-y-3">
-        {meals.length > 0 ? (
-          meals.map((meal) => <MealCard key={meal.id} meal={meal} />)
-        ) : (
-          <div className="rounded-lg bg-white/80 p-5 text-sm text-ink/60 shadow-soft">
-            No placeholder meals for this date yet.
-          </div>
+      <section className="space-y-2">
+        {loading && <p className="text-sm text-ink/65">Loading</p>}
+        {!loading && meals.length === 0 && (
+          <div className="card p-4 text-sm text-ink/65">No meals on this date</div>
         )}
+        {meals.map((meal) => (
+          <MealCard key={meal.id} meal={meal} />
+        ))}
       </section>
     </main>
   );

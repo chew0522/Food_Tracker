@@ -4,8 +4,6 @@
 
 :root {
   color-scheme: light;
-  background: #f7f1e8;
-  color: #1f2933;
 }
 
 * {
@@ -19,11 +17,10 @@ html {
 body {
   min-height: 100vh;
   margin: 0;
-  background:
-    radial-gradient(circle at top left, rgba(233, 162, 59, 0.18), transparent 30rem),
-    linear-gradient(180deg, #fbf7ef 0%, #f7f1e8 46%, #eef3f0 100%);
-  color: #1f2933;
-  font-family: Arial, Helvetica, sans-serif;
+  background: #f6f5f1;
+  color: #1b2420;
+  font-family: var(--font-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 a {
@@ -33,6 +30,46 @@ a {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid #246b52;
+  outline-offset: 2px;
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-ink/10 bg-white;
+  }
+
+  .field-label {
+    @apply mb-1 block text-sm font-medium text-ink/65;
+  }
+
+  .input {
+    @apply w-full rounded-lg border border-ink/15 bg-white px-3 py-3 text-base text-ink outline-none transition-colors focus:border-herb focus:ring-2 focus:ring-herb/25;
+  }
+
+  .input-sm {
+    @apply w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-base text-ink outline-none transition-colors focus:border-herb focus:ring-2 focus:ring-herb/25;
+  }
+
+  .btn {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-lg px-4 py-3 text-sm font-medium transition-[background-color,transform,opacity] active:scale-[0.98] disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply bg-herb text-white hover:bg-herb/90;
+  }
+
+  .btn-secondary {
+    @apply border border-ink/15 bg-white text-ink hover:bg-mist;
+  }
+
+  .btn-danger {
+    @apply border border-tomato/30 bg-white text-tomato hover:bg-tomato/5;
+  }
 }

@@ -2,7 +2,17 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getSupabaseUrl } from "@/lib/supabase/env";
+import { signPhotoUrls } from "@/lib/photos";
+import { defaultMealTitle, parseItems, sumItems } from "@/lib/meal-items";
+import { insertMealItems, mealTotalsColumns } from "@/lib/meal-items-db";
+import {
+  isMealType,
+  isValidImage,
+  localDateString,
+  parseDateString,
+  parseString,
+  parseTzOffset,
+} from "@/lib/validation";
 import type { Meal, MealType } from "@/types/meal";
 
 export async function GET(request: Request) {
@@ -15,7 +25,11 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const date = searchParams.get("date");
-  const tzOffset = parseInt(searchParams.get("tzOffset") ?? "0");
+  const tzOffset = parseTzOffset(searchParams.get("tzOffset"));
+
+  if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+  }
 
   let query = supabase
     .from("meals")
@@ -26,9 +40,7 @@ export async function GET(request: Request) {
   if (date) {
     const dayStart = new Date(`${date}T00:00:00.000Z`);
     dayStart.setMinutes(dayStart.getMinutes() + tzOffset);
-    const dayEnd = new Date(dayStart);
-    dayEnd.setDate(dayEnd.getDate() + 1);
-    dayEnd.setMilliseconds(-1);
+    const dayEnd = new Date(dayStart.getTime() + 86400000 - 1);
 
     query = query
       .gte("eaten_at", dayStart.toISOString())
@@ -43,7 +55,7 @@ export async function GET(request: Request) {
 
   // Fetch photos for all returned meals
   const mealIds = (data ?? []).map((row: any) => row.id);
-  const photoMap: Record<string, string> = {};
+  const pathByMeal: Record<string, string> = {};
 
   if (mealIds.length > 0) {
     const { data: photos } = await supabase
@@ -51,31 +63,28 @@ export async function GET(request: Request) {
       .select("meal_id, storage_path")
       .in("meal_id", mealIds);
 
-    if (photos) {
-      const supabaseUrl = getSupabaseUrl();
-      for (const p of photos) {
-        photoMap[p.meal_id] = `${supabaseUrl}/storage/v1/object/public/food-photos/${p.storage_path}`;
-      }
+    for (const p of photos ?? []) {
+      pathByMeal[p.meal_id] = p.storage_path;
     }
   }
 
+  const signed = await signPhotoUrls(supabase, Object.values(pathByMeal));
+
   const meals: Meal[] = (data ?? []).map((row: any) => {
-    const eatenAt = new Date(row.eaten_at);
     const useManual = row.use_manual_values;
-    const pad = (n: number) => n.toString().padStart(2, "0");
 
     return {
       id: row.id,
       name: row.title,
       mealType: row.meal_type as MealType,
-      loggedDate: `${eatenAt.getFullYear()}-${pad(eatenAt.getMonth() + 1)}-${pad(eatenAt.getDate())}`,
+      loggedDate: localDateString(row.eaten_at, tzOffset),
       loggedAt: row.eaten_at,
       calories: useManual ? (row.manual_calories ?? 0) : (row.ai_calories ?? 0),
       carbs: useManual ? Number(row.manual_carbs_g ?? 0) : Number(row.ai_carbs_g ?? 0),
       protein: useManual ? Number(row.manual_protein_g ?? 0) : Number(row.ai_protein_g ?? 0),
       fats: useManual ? Number(row.manual_fat_g ?? 0) : Number(row.ai_fat_g ?? 0),
       notes: row.description ?? "",
-      photoUrl: photoMap[row.id],
+      photoUrl: pathByMeal[row.id] ? signed[pathByMeal[row.id]] : undefined,
     };
   });
 
@@ -90,14 +99,42 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  const body = await request.json();
-  const { name, mealType, notes, carbs, protein, fats, imageBase64, eatenAt } = body;
-
-  if (!name || !mealType) {
-    return NextResponse.json({ error: "Name and meal type required" }, { status: 400 });
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const calories = Math.round((carbs || 0) * 4 + (protein || 0) * 4 + (fats || 0) * 9);
+  const items = parseItems(body.items);
+  if (!items || !isMealType(body.mealType)) {
+    return NextResponse.json(
+      { error: "Meal type and at least one valid food are required" },
+      { status: 400 },
+    );
+  }
+
+  const name = body.name ? parseString(body.name, 200) : defaultMealTitle(items);
+  if (!name) {
+    return NextResponse.json({ error: "Invalid meal name" }, { status: 400 });
+  }
+
+  const notes = typeof body.notes === "string" ? body.notes.slice(0, 2000) : null;
+
+  let eatenAt = new Date().toISOString();
+  if (body.eatenAt != null) {
+    const parsedDate = parseDateString(body.eatenAt);
+    if (!parsedDate) {
+      return NextResponse.json({ error: "Invalid eatenAt" }, { status: 400 });
+    }
+    eatenAt = parsedDate;
+  }
+
+  if (body.imageBase64 != null && !isValidImage(body.imageBase64)) {
+    return NextResponse.json({ error: "Image is too large" }, { status: 413 });
+  }
+
+  const totals = sumItems(items);
 
   // Create the meal
   const { data: mealData, error: mealError } = await supabase
@@ -105,13 +142,14 @@ export async function POST(request: Request) {
     .insert({
       user_id: user.id,
       title: name,
-      meal_type: mealType,
-      eaten_at: eatenAt ?? new Date().toISOString(),
+      meal_type: body.mealType,
+      eaten_at: eatenAt,
       description: notes || null,
-      ai_carbs_g: carbs || 0,
-      ai_protein_g: protein || 0,
-      ai_fat_g: fats || 0,
-      ai_calories: calories,
+      ai_carbs_g: totals.carbs,
+      ai_protein_g: totals.protein,
+      ai_fat_g: totals.fats,
+      ai_calories: totals.calories,
+      ...mealTotalsColumns(items),
     })
     .select()
     .single();
@@ -120,15 +158,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: mealError.message }, { status: 500 });
   }
 
+  const itemsError = await insertMealItems(supabase, user.id, mealData.id, items);
+  if (itemsError) {
+    await supabase.from("meals").delete().eq("id", mealData.id).eq("user_id", user.id);
+    return NextResponse.json({ error: itemsError }, { status: 500 });
+  }
+
   let photoUrl: string | undefined;
+  let photoError = false;
 
   // Upload photo if provided
-  if (imageBase64) {
+  if (body.imageBase64) {
     try {
-      const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, "");
+      const base64Data = (body.imageBase64 as string).replace(/^data:image\/\w+;base64,/, "");
       const buffer = Buffer.from(base64Data, "base64");
-      const timestamp = Date.now();
-      const storagePath = `${user.id}/${mealData.id}_${timestamp}.jpg`;
+      const storagePath = `${user.id}/${mealData.id}_${Date.now()}.jpg`;
 
       const { error: uploadError } = await supabase.storage
         .from("food-photos")
@@ -137,23 +181,29 @@ export async function POST(request: Request) {
           upsert: false,
         });
 
-      if (!uploadError) {
-        // Record in meal_photos table
-        await supabase.from("meal_photos").insert({
-          meal_id: mealData.id,
-          user_id: user.id,
-          storage_path: storagePath,
-          image_type: "food",
-          compressed_size_bytes: buffer.byteLength,
-        });
+      if (uploadError) throw uploadError;
 
-        const supabaseUrl = getSupabaseUrl();
-        photoUrl = `${supabaseUrl}/storage/v1/object/public/food-photos/${storagePath}`;
+      const { error: photoRowError } = await supabase.from("meal_photos").insert({
+        meal_id: mealData.id,
+        user_id: user.id,
+        storage_path: storagePath,
+        image_type: "food",
+        compressed_size_bytes: buffer.byteLength,
+      });
+
+      if (photoRowError) {
+        await supabase.storage.from("food-photos").remove([storagePath]);
+        throw photoRowError;
       }
-    } catch {
-      // Photo upload failed — meal was still created
+
+      const signed = await signPhotoUrls(supabase, [storagePath]);
+      photoUrl = signed[storagePath];
+    } catch (err) {
+      // Meal was still created; tell the client the photo did not save
+      console.error("Photo upload failed:", err);
+      photoError = true;
     }
   }
 
-  return NextResponse.json({ meal: { ...mealData, photoUrl } });
+  return NextResponse.json({ meal: { ...mealData, photoUrl }, photoError });
 }

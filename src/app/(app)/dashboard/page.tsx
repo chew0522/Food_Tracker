@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Camera, BarChart3, Dumbbell, Flame, Settings } from "lucide-react";
+import { ChevronRight, Settings } from "lucide-react";
 
 import { MealCard } from "@/components/meal/meal-card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -13,7 +13,6 @@ export default function DashboardPage() {
   const [todayMeals, setTodayMeals] = useState<Meal[]>([]);
   const [saving, setSaving] = useState(false);
   const [defaultMultipliers, setDefaultMultipliers] = useState({ carbs: 1.5, protein: 1.5 });
-  const [displayName, setDisplayName] = useState("");
   const [currentWeight, setCurrentWeight] = useState<{ weight: number; unit: string; loggedAt: string } | null>(null);
 
   function getLocalDate() {
@@ -28,40 +27,43 @@ export default function DashboardPage() {
     day: "numeric",
   });
 
-  const fetchData = useCallback(async () => {
-    const today = getLocalDate();
-    const tzOffset = new Date().getTimezoneOffset();
+  useEffect(() => {
+    let cancelled = false;
 
-    const [logRes, mealsRes, profileRes] = await Promise.all([
-      fetch(`/api/daily-logs?date=${today}&tzOffset=${tzOffset}`),
-      fetch(`/api/meals?date=${today}&tzOffset=${tzOffset}`),
-      fetch("/api/profile"),
-    ]);
+    async function load() {
+      const today = getLocalDate();
+      const tzOffset = new Date().getTimezoneOffset();
 
-    if (logRes.ok) {
-      setLog(await logRes.json());
-    }
+      const [logRes, mealsRes, profileRes] = await Promise.all([
+        fetch(`/api/daily-logs?date=${today}&tzOffset=${tzOffset}`),
+        fetch(`/api/meals?date=${today}&tzOffset=${tzOffset}`),
+        fetch("/api/profile"),
+      ]);
 
-    if (mealsRes.ok) {
-      setTodayMeals(await mealsRes.json());
-    }
+      const logData = logRes.ok ? await logRes.json() : null;
+      const mealsData = mealsRes.ok ? await mealsRes.json() : null;
+      const p = profileRes.ok ? await profileRes.json() : null;
+      if (cancelled) return;
 
-    if (profileRes.ok) {
-      const p = await profileRes.json();
-      setDefaultMultipliers({
-        carbs: Number(p.defaultCarbsMultiplier ?? 1.5),
-        protein: Number(p.defaultProteinMultiplier ?? 1.5),
-      });
-      setDisplayName(p.displayName ?? "");
-      if (p.weightValue) {
-        setCurrentWeight({ weight: p.weightValue, unit: p.weightUnit ?? "kg", loggedAt: new Date().toISOString() });
+      if (logData) setLog(logData);
+      if (mealsData) setTodayMeals(mealsData);
+
+      if (p) {
+        setDefaultMultipliers({
+          carbs: Number(p.defaultCarbsMultiplier ?? 1.5),
+          protein: Number(p.defaultProteinMultiplier ?? 1.5),
+        });
+        if (p.weightValue) {
+          setCurrentWeight({ weight: p.weightValue, unit: p.weightUnit ?? "kg", loggedAt: new Date().toISOString() });
+        }
       }
     }
-  }, []);
 
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function toggleExercise() {
     if (!log || saving) return;
@@ -90,153 +92,170 @@ export default function DashboardPage() {
     setSaving(false);
   }
 
-  const latestMeals = todayMeals.slice(0, 2);
+  const latestMeals = todayMeals.slice(0, 3);
   const mealsLogged = todayMeals.length;
+
+  const calorieTarget = log?.targetCalories ?? null;
+  const eaten = log?.totalCalories ?? 0;
+  const remaining = calorieTarget != null ? calorieTarget - eaten : null;
+  const overTarget = remaining != null && remaining < 0;
+  const caloriePct =
+    calorieTarget && calorieTarget > 0 ? Math.min(100, (eaten / calorieTarget) * 100) : 0;
 
   return (
     <main className="space-y-6">
       <PageHeader
-        eyebrow={todayFormatted}
-        title={`Good day${displayName ? `, ${displayName}` : ""}`}
+        title={todayFormatted}
+        subtitle={`${mealsLogged} ${mealsLogged === 1 ? "meal" : "meals"} logged`}
         action={
           <Link
             href="/settings"
             aria-label="Open settings"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-herb text-white shadow-soft"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-white text-ink transition-colors hover:bg-mist"
           >
-            <Settings aria-hidden="true" size={22} />
+            <Settings aria-hidden="true" size={20} strokeWidth={1.5} />
           </Link>
         }
       />
 
-      {/* Daily log targets */}
-      <section className="space-y-4 rounded-lg bg-white/80 p-4 shadow-soft">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold text-ink">Daily targets</h2>
+      <section className="card space-y-4 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-ink">Today</h2>
           <button
+            type="button"
+            role="switch"
+            aria-checked={!!log?.exerciseToday}
             onClick={toggleExercise}
-            disabled={saving}
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
-              log?.exerciseToday
-                ? "bg-citrus/20 text-citrus"
-                : "bg-mist text-ink/50"
-            }`}
+            disabled={saving || !log}
+            className="flex items-center gap-2 text-sm text-ink/65 disabled:opacity-50"
           >
-            <Dumbbell aria-hidden="true" size={14} />
-            {log?.exerciseToday ? "Exercise today" : "No exercise"}
+            Training day
+            <span
+              className={`relative inline-block h-6 w-10 rounded-full transition-colors ${
+                log?.exerciseToday ? "bg-herb" : "bg-ink/20"
+              }`}
+            >
+              <span
+                className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
+                  log?.exerciseToday ? "translate-x-4" : ""
+                }`}
+              />
+            </span>
           </button>
         </div>
 
         {log && log.targetCarbsG == null && (
-          <div className="rounded-lg bg-mist/80 p-3 text-center text-sm text-ink/60">
-            Set your weight in{" "}
-            <Link href="/settings" className="font-semibold text-herb underline">
+          <div className="rounded-lg bg-mist p-3 text-sm text-ink/65">
+            Add your weight in{" "}
+            <Link href="/settings/weight" className="font-medium text-herb underline">
               Settings
             </Link>{" "}
-            to see custom targets.
+            to see daily targets.
           </div>
         )}
 
         {log && log.targetCarbsG != null && (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-3">
-                <MacroProgress
-                  label="Carbs"
-                  current={log.totalCarbsG}
-                  target={log.targetCarbsG}
-                  unit="g"
-                />
-                <MacroProgress
-                  label="Protein"
-                  current={log.totalProteinG}
-                  target={log.targetProteinG}
-                  unit="g"
-                />
-                <MacroProgress
-                  label="Fats"
-                  current={log.totalFatG}
-                  target={log.targetFatG}
-                  unit="g"
-                />
-              </div>
+            <div>
+              {remaining != null ? (
+                <>
+                  <p
+                    className={`text-5xl font-semibold tabular-nums ${
+                      overTarget ? "text-tomato" : "text-ink"
+                    }`}
+                  >
+                    {Math.abs(remaining)}
+                  </p>
+                  <p className="mt-1 text-sm text-ink/65">
+                    kcal {overTarget ? "over" : "left"} · {eaten} eaten of {calorieTarget}
+                  </p>
+                  <div className="mt-3 h-2 rounded-full bg-mist">
+                    <div
+                      className={`h-full rounded-full transition-[width] duration-500 ${
+                        overTarget ? "bg-tomato" : "bg-herb"
+                      }`}
+                      style={{ width: `${caloriePct}%` }}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-5xl font-semibold tabular-nums text-ink">{eaten}</p>
+                  <p className="mt-1 text-sm text-ink/65">kcal eaten</p>
+                </>
+              )}
+            </div>
 
-              <CaloriesDonut
-                current={log.totalCalories}
-                target={log.targetCalories}
+            <div className="grid grid-cols-3 gap-2 border-t-2 border-ink pt-4">
+              <MacroDonut
+                label="Carbs"
+                colorClass="text-carb"
+                dotClass="bg-carb"
+                current={log.totalCarbsG}
+                target={log.targetCarbsG}
+              />
+              <MacroDonut
+                label="Protein"
+                colorClass="text-protein"
+                dotClass="bg-protein"
+                current={log.totalProteinG}
+                target={log.targetProteinG}
+              />
+              <MacroDonut
+                label="Fats"
+                colorClass="text-fat"
+                dotClass="bg-fat"
+                current={log.totalFatG}
+                target={log.targetFatG}
               />
             </div>
 
-            <div className="flex items-center justify-between text-xs text-ink/50">
-              <span>
-                Multipliers: C {log.carbsMultiplier}x &middot; P{" "}
-                {log.proteinMultiplier}x
-              </span>
-              <span>
-                {mealsLogged} meal{mealsLogged !== 1 ? "s" : ""} logged
-              </span>
-            </div>
+            <p className="text-xs text-ink/55">
+              Targets use {log.carbsMultiplier}× carbs and {log.proteinMultiplier}× protein per{" "}
+              {currentWeight?.unit ?? "kg"} of body weight
+            </p>
           </>
         )}
       </section>
 
-      {/* Quick log */}
-      <section className="rounded-lg bg-white/80 p-4 shadow-soft">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-ink">Quick log</h2>
-            <p className="text-sm text-ink/60">Start with a note or photo.</p>
-          </div>
-          <Camera aria-hidden="true" className="text-herb" size={24} />
-        </div>
-        <Link
-          href="/meals/add"
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-herb px-4 py-3 text-sm font-semibold text-white"
-        >
-          <Flame aria-hidden="true" size={18} />
-          Add a meal
-        </Link>
-      </section>
-
-      {/* Weight tracker */}
       {currentWeight && (
         <Link
           href="/settings/weight/history"
-          className="flex items-center justify-between rounded-lg bg-white/80 p-4 shadow-soft"
+          className="card flex items-center justify-between p-4 transition-colors hover:bg-mist/50"
         >
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-herb/10 text-herb">
-              <BarChart3 aria-hidden="true" size={20} />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-ink">Weight</p>
-              <p className="text-xs text-ink/60">View history</p>
-            </div>
+          <div>
+            <p className="text-base font-medium text-ink">Weight</p>
+            <p className="text-sm text-ink/65">View history</p>
           </div>
-          <p className="text-lg font-bold text-ink">
-            {currentWeight.weight}
-            <span className="ml-1 text-sm font-medium text-ink/40">
-              {currentWeight.unit}
-            </span>
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="text-lg font-semibold tabular-nums text-ink">
+              {currentWeight.weight}
+              <span className="ml-1 text-sm font-normal text-ink/55">{currentWeight.unit}</span>
+            </p>
+            <ChevronRight aria-hidden="true" className="text-ink/35" size={20} strokeWidth={1.5} />
+          </div>
         </Link>
       )}
 
-      {/* Recent meals */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-ink">Recent meals</h2>
-          <Link href="/meals" className="text-sm font-semibold text-herb">
+          <h2 className="text-base font-semibold text-ink">Today&apos;s meals</h2>
+          <Link href="/meals" className="text-sm font-medium text-herb">
             View all
           </Link>
         </div>
         {latestMeals.length > 0 ? (
-          latestMeals.map((meal) => (
-            <MealCard key={meal.id} meal={meal} />
-          ))
+          <div className="space-y-2">
+            {latestMeals.map((meal) => (
+              <MealCard key={meal.id} meal={meal} />
+            ))}
+          </div>
         ) : (
-          <div className="rounded-lg bg-white/80 p-5 text-sm text-ink/60 shadow-soft">
-            No meals logged today yet.
+          <div className="card p-4 text-sm text-ink/65">
+            No meals logged today.{" "}
+            <Link href="/meals/add" className="font-medium text-herb">
+              Add a meal
+            </Link>
           </div>
         )}
       </section>
@@ -244,155 +263,65 @@ export default function DashboardPage() {
   );
 }
 
-type MacroProgressProps = {
+type MacroDonutProps = {
   label: string;
-  current: number;
-  target: number | null;
-  unit: string;
-};
-
-function MacroProgress({ label, current, target, unit }: MacroProgressProps) {
-  const pct = target && target > 0 ? Math.round((current / target) * 100) : 0;
-  const isOver = pct >= 100;
-  const color = isOver ? "#C2412D" : "#246B52";
-  const clamped = Math.min(pct, 100);
-
-  const radius = 20;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference * (1 - clamped / 100);
-
-  return (
-    <div className="flex items-center gap-4 rounded-lg bg-mist/80 px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold uppercase text-ink/50">{label}</p>
-        <div className="flex items-baseline gap-2">
-          <span className="text-base font-bold text-ink" style={{ color }}>
-            {current}{unit}
-          </span>
-          {target != null && (
-            <span className="text-base text-ink/40">/ {target}{unit}</span>
-          )}
-        </div>
-      </div>
-
-      {target != null && target > 0 && (
-        <div className="relative shrink-0" style={{ width: 56, height: 56 }}>
-          <svg width="56" height="56" viewBox="0 0 56 56">
-            <circle
-              cx="28"
-              cy="28"
-              r={radius}
-              fill="none"
-              stroke="#E7ECE9"
-              strokeWidth="6"
-            />
-            <circle
-              cx="28"
-              cy="28"
-              r={radius}
-              fill="none"
-              stroke={color}
-              strokeWidth="6"
-              strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={offset}
-              transform="rotate(-90 28 28)"
-              className="transition-all duration-500"
-            />
-            <text
-              x="28"
-              y="28"
-              textAnchor="middle"
-              dominantBaseline="central"
-              fill={color}
-              fontSize="12"
-              fontWeight="bold"
-            >
-              {pct}%
-            </text>
-          </svg>
-        </div>
-      )}
-    </div>
-  );
-}
-
-type CaloriesDonutProps = {
+  colorClass: string;
+  dotClass: string;
   current: number;
   target: number | null;
 };
 
-function CaloriesDonut({ current, target }: CaloriesDonutProps) {
+const fmt = (n: number) => `${Math.round(n * 10) / 10}`;
+
+function MacroDonut({ label, colorClass, dotClass, current, target }: MacroDonutProps) {
   const pct = target && target > 0 ? Math.round((current / target) * 100) : 0;
-  const isOver = pct >= 100;
-  const color = isOver ? "#C2412D" : "#246B52";
   const clamped = Math.min(pct, 100);
 
-  const radius = 42;
+  const size = 88;
+  const stroke = 8;
+  const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference * (1 - clamped / 100);
 
   return (
-    <div className="flex flex-col rounded-lg bg-mist/80 px-4 py-3">
-      <p className="text-xs font-semibold uppercase text-ink/50">Calories</p>
-      <div className="mt-1 flex items-baseline gap-2">
-        <span className="text-base font-bold text-ink" style={{ color }}>
-          {current}
+    <div className="flex flex-col items-center text-center">
+      <div className={`relative ${colorClass}`} style={{ width: size, height: size }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            strokeOpacity="0.15"
+            strokeWidth={stroke}
+          />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+            className="transition-[stroke-dashoffset] duration-500"
+          />
+        </svg>
+        <span className="absolute inset-0 flex items-center justify-center text-base font-semibold tabular-nums text-ink">
+          {pct}%
         </span>
-        {target != null && (
-          <span className="text-base text-ink/40">/ {target}</span>
-        )}
       </div>
-
-      {target != null && target > 0 ? (
-        <div className="mt-3 self-center">
-          <div className="relative" style={{ width: 120, height: 120 }}>
-            <svg width="120" height="120" viewBox="0 0 120 120">
-              <circle
-                cx="60"
-                cy="60"
-                r={radius}
-                fill="none"
-                stroke="#E7ECE9"
-                strokeWidth="10"
-              />
-              <circle
-                cx="60"
-                cy="60"
-                r={radius}
-                fill="none"
-                stroke={color}
-                strokeWidth="10"
-                strokeLinecap="round"
-                strokeDasharray={circumference}
-                strokeDashoffset={offset}
-                transform="rotate(-90 60 60)"
-                className="transition-all duration-500"
-              />
-              <text
-                x="60"
-                y="60"
-                textAnchor="middle"
-                dominantBaseline="central"
-                fill={color}
-                fontSize="20"
-                fontWeight="bold"
-              >
-                {pct}%
-              </text>
-            </svg>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-4 flex flex-1 items-center justify-center">
-          <p className="text-xs text-ink/40">
-            Set a calorie target in{" "}
-            <Link href="/settings" className="font-semibold text-herb underline">
-              Settings
-            </Link>
-          </p>
-        </div>
-      )}
+      <p className="mt-2 flex items-center gap-1 text-sm font-medium text-ink">
+        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dotClass}`} />
+        {label}
+      </p>
+      <p className="text-xs tabular-nums text-ink/65">
+        {fmt(current)}
+        {target != null ? ` / ${target}` : ""} g
+      </p>
     </div>
   );
 }

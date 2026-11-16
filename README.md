@@ -9,7 +9,8 @@ Built with **Next.js**, **Supabase**, and **Google Gemini**.
 - Google sign-in via Supabase Auth
 - Add meals by photo, nutrition label scan, text description, or combination
 - AI estimates carbs, protein, fat, and calories using Gemini
-- Manual edit with restore-to-AI-estimate button
+- A meal contains many foods; edit each food's portion and carbs/protein/fat
+- "My foods" library of foods you eat often, pickable when logging a meal
 - Daily macro/calorie summary
 - 7-day meal history with date grouping
 - Editable nutrition details per meal
@@ -25,13 +26,15 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## Environment Variables
 
-Copy `.env.local.example` to `.env.local` and fill in:
+Create `.env.local` and fill in:
 
 | Variable | Description |
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase anon/publishable key |
 | `GEMINI_API_KEY` | Google Gemini API key (server-side only) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Used by the cleanup job only |
+| `CRON_SECRET` | Secret for the `x-cron-secret` header on `/api/cleanup` |
 
 ## Tech Stack
 
@@ -45,4 +48,4 @@ Copy `.env.local.example` to `.env.local` and fill in:
 
 ## Project Status
 
-Auth is wired up. The UI skeleton covers all screens. Database, AI integration, image upload, and PWA service worker are not yet implemented — currently using hardcoded sample data.
+Auth, database, Gemini analysis, photo storage (private bucket with signed URLs), settings, weight history and the 7-day cleanup job are implemented. Remaining: deploy to Vercel and schedule the cleanup cron. Run the SQL files in `supabase/migrations/` in order (001 to 005).

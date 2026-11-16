@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getSupabaseUrl } from "@/lib/supabase/env";
+import { signPhotoUrls } from "@/lib/photos";
+import { parseItems } from "@/lib/meal-items";
+import { fetchMealItems, insertMealItems, mealTotalsColumns } from "@/lib/meal-items-db";
+import {
+  isMealType,
+  isValidImage,
+  parseDateString,
+  parseString,
+} from "@/lib/validation";
 
 export async function GET(
   _request: Request,
@@ -33,10 +41,12 @@ export async function GET(
     .maybeSingle();
 
   const photoUrl = photo?.storage_path
-    ? `${getSupabaseUrl()}/storage/v1/object/public/food-photos/${photo.storage_path}`
+    ? (await signPhotoUrls(supabase, [photo.storage_path]))[photo.storage_path]
     : undefined;
 
-  return NextResponse.json({ meal: { ...data, photoUrl } });
+  const items = await fetchMealItems(supabase, id);
+
+  return NextResponse.json({ meal: { ...data, photoUrl, items } });
 }
 
 export async function PATCH(
@@ -51,30 +61,48 @@ export async function PATCH(
     return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
   }
 
-  const body = await request.json();
-  const updates: Record<string, unknown> = {};
+  let body: any;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
 
-  if (body.name !== undefined) updates.title = body.name;
-  if (body.mealType !== undefined) updates.meal_type = body.mealType;
-  if (body.notes !== undefined) updates.description = body.notes;
-  if (body.eatenAt !== undefined) updates.eaten_at = body.eatenAt;
-  if (body.carbs !== undefined) {
-    updates.manual_carbs_g = body.carbs;
-    updates.use_manual_values = true;
+  const updates: Record<string, unknown> = {};
+  const bad = (msg: string) => NextResponse.json({ error: msg }, { status: 400 });
+
+  if (body.name !== undefined) {
+    const name = parseString(body.name, 200);
+    if (!name) return bad("Invalid name");
+    updates.title = name;
   }
-  if (body.protein !== undefined) {
-    updates.manual_protein_g = body.protein;
-    updates.use_manual_values = true;
+  if (body.mealType !== undefined) {
+    if (!isMealType(body.mealType)) return bad("Invalid meal type");
+    updates.meal_type = body.mealType;
   }
-  if (body.fats !== undefined) {
-    updates.manual_fat_g = body.fats;
-    updates.use_manual_values = true;
+  if (body.notes !== undefined) {
+    if (typeof body.notes !== "string") return bad("Invalid notes");
+    updates.description = body.notes.slice(0, 2000);
   }
-  if (body.carbs !== undefined || body.protein !== undefined || body.fats !== undefined) {
-    const c = body.carbs ?? 0;
-    const p = body.protein ?? 0;
-    const f = body.fats ?? 0;
-    updates.manual_calories = Math.round(c * 4 + p * 4 + f * 9);
+  if (body.eatenAt !== undefined) {
+    const eatenAt = parseDateString(body.eatenAt);
+    if (!eatenAt) return bad("Invalid eatenAt");
+    updates.eaten_at = eatenAt;
+  }
+  if (body.imageBase64 != null && !isValidImage(body.imageBase64)) {
+    return NextResponse.json({ error: "Image is too large" }, { status: 413 });
+  }
+
+  let items: ReturnType<typeof parseItems> = null;
+  if (body.items !== undefined) {
+    items = parseItems(body.items);
+    if (!items) return bad("Invalid foods");
+    Object.assign(updates, mealTotalsColumns(items));
+  }
+
+  if (Object.keys(updates).length === 0) {
+    if (!body.imageBase64) return bad("Nothing to update");
+    updates.updated_at = new Date().toISOString(); // photo-only change
   }
 
   const { data, error } = await supabase
@@ -89,28 +117,39 @@ export async function PATCH(
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
+  if (items) {
+    // Replace the whole item list; roll back to the old list if the insert fails
+    const { data: oldRows } = await supabase
+      .from("meal_items")
+      .select("*")
+      .eq("meal_id", id)
+      .eq("user_id", user.id);
+
+    await supabase.from("meal_items").delete().eq("meal_id", id).eq("user_id", user.id);
+    const itemsError = await insertMealItems(supabase, user.id, id, items);
+
+    if (itemsError) {
+      if (oldRows && oldRows.length > 0) {
+        await supabase.from("meal_items").insert(oldRows);
+      }
+      return NextResponse.json({ error: itemsError }, { status: 500 });
+    }
+  }
+
   // Handle photo replacement if a new image is provided
+  let photoError = false;
   if (body.imageBase64) {
     try {
-      // Delete old photo from storage
       const { data: oldPhoto } = await supabase
         .from("meal_photos")
         .select("storage_path")
         .eq("meal_id", id)
         .maybeSingle();
 
-      if (oldPhoto?.storage_path) {
-        await supabase.storage.from("food-photos").remove([oldPhoto.storage_path]);
-      }
-
-      // Delete old meal_photos row
-      await supabase.from("meal_photos").delete().eq("meal_id", id);
-
-      // Upload new photo with unique path (cache-busting)
+      // Upload the new photo first (unique path for cache-busting) so a failure keeps the old one
       const base64Data = body.imageBase64.replace(/^data:image\/\w+;base64,/, "");
       const buffer = Buffer.from(base64Data, "base64");
-      const timestamp = Date.now();
-      const storagePath = `${user.id}/${id}_${timestamp}.jpg`;
+      const storagePath = `${user.id}/${id}_${Date.now()}.jpg`;
 
       const { error: uploadError } = await supabase.storage
         .from("food-photos")
@@ -118,22 +157,32 @@ export async function PATCH(
           contentType: "image/jpeg",
           upsert: false,
         });
+      if (uploadError) throw uploadError;
 
-      if (!uploadError) {
-        await supabase.from("meal_photos").insert({
-          meal_id: id,
-          user_id: user.id,
-          storage_path: storagePath,
-          image_type: "food",
-          compressed_size_bytes: buffer.byteLength,
-        });
+      await supabase.from("meal_photos").delete().eq("meal_id", id);
+
+      const { error: rowError } = await supabase.from("meal_photos").insert({
+        meal_id: id,
+        user_id: user.id,
+        storage_path: storagePath,
+        image_type: "food",
+        compressed_size_bytes: buffer.byteLength,
+      });
+      if (rowError) {
+        await supabase.storage.from("food-photos").remove([storagePath]);
+        throw rowError;
       }
-    } catch {
-      // Photo replacement failed — meal was still updated
+
+      if (oldPhoto?.storage_path) {
+        await supabase.storage.from("food-photos").remove([oldPhoto.storage_path]);
+      }
+    } catch (err) {
+      console.error("Photo replacement failed:", err);
+      photoError = true;
     }
   }
 
-  return NextResponse.json({ meal: data });
+  return NextResponse.json({ meal: data, photoError });
 }
 
 export async function DELETE(

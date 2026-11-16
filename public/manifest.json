@@ -4,7 +4,7 @@
   "description": "Track meals with AI-powered photo analysis.",
   "start_url": "/dashboard",
   "display": "standalone",
-  "background_color": "#F7F1E8",
+  "background_color": "#F6F5F1",
   "theme_color": "#246B52",
   "icons": [
     {

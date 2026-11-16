@@ -2,9 +2,16 @@
 
 import { useState, useRef, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Loader2, Sparkles } from "lucide-react";
+import { ImagePlus, Loader2, Sparkles } from "lucide-react";
 
+import {
+  MealItemsEditor,
+  toEditable,
+  type EditableItem,
+} from "@/components/meal/meal-items-editor";
+import { StickySaveBar } from "@/components/meal/sticky-save-bar";
 import { PageHeader } from "@/components/ui/page-header";
+import { sumItems } from "@/lib/meal-items";
 import { compressImage } from "@/lib/gemini/compress";
 import { mealTypes } from "@/types/meal";
 
@@ -19,9 +26,7 @@ export default function AddMealPage() {
 
   const [name, setName] = useState("");
   const [mealType, setMealType] = useState("Lunch");
-  const [carbs, setCarbs] = useState(0);
-  const [protein, setProtein] = useState(0);
-  const [fats, setFats] = useState(0);
+  const [items, setItems] = useState<EditableItem[]>([]);
   const [notes, setNotes] = useState("");
   const [foodDescription, setFoodDescription] = useState("");
 
@@ -39,6 +44,7 @@ export default function AddMealPage() {
 
   async function handleAnalyze() {
     if (!photoBlob && !foodDescription.trim()) return;
+    if (items.length > 0 && !window.confirm("Replace the foods below with a new estimate?")) return;
     setAnalyzing(true);
     setError(null);
 
@@ -75,9 +81,7 @@ export default function AddMealPage() {
 
       setName(data.name ?? "");
       setMealType(data.mealType ?? "Lunch");
-      setCarbs(data.carbs ?? 0);
-      setProtein(data.protein ?? 0);
-      setFats(data.fats ?? 0);
+      setItems(toEditable(data.items ?? []));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Analysis failed");
     }
@@ -103,7 +107,13 @@ export default function AddMealPage() {
     const tz = `${sign}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`;
     const localISO = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.000${tz}`;
 
-    const body: Record<string, unknown> = { name, mealType, carbs, protein, fats, notes, eatenAt: localISO };
+    const body: Record<string, unknown> = {
+      name: name.trim() || undefined,
+      mealType,
+      items: items.map(({ key: _key, ...item }) => item),
+      notes,
+      eatenAt: localISO,
+    };
 
     // Include photo if available
     if (photoBlob) {
@@ -130,29 +140,35 @@ export default function AddMealPage() {
       return;
     }
 
+    if (data.photoError) {
+      window.alert("Your meal was saved, but the photo could not be uploaded. You can add it from the meal page.");
+    }
+
     router.push("/dashboard");
     router.refresh();
   }
 
-  return (
-    <main className="space-y-5">
-      <PageHeader eyebrow="Log" title="Add meal" />
+  const totals = sumItems(items);
+  const canSave = items.length > 0 && items.every((i) => i.name.trim());
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <section className="space-y-4 rounded-lg bg-white/80 p-4 shadow-soft">
-          {/* Photo upload */}
+  return (
+    <main className="space-y-6">
+      <PageHeader title="Add meal" subtitle="Snap a photo or describe what you ate" />
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <section className="card space-y-4 p-4">
           {photoPreview ? (
             <div className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={photoPreview}
-                alt="Food preview"
+                alt="Meal preview"
                 className="h-48 w-full rounded-lg object-cover"
               />
               <button
                 type="button"
                 onClick={handleRemovePhoto}
-                className="absolute right-2 top-2 rounded-full bg-ink/60 px-3 py-1 text-xs text-white"
+                className="absolute right-2 top-2 rounded-full bg-ink/70 px-3 py-1 text-xs font-medium text-white"
               >
                 Remove
               </button>
@@ -161,10 +177,10 @@ export default function AddMealPage() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-herb/40 bg-mist px-4 py-6 text-sm font-semibold text-herb"
+              className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-ink/25 py-8 text-sm font-medium text-ink/65 transition-colors hover:bg-mist/50"
             >
-              <Camera aria-hidden="true" size={19} />
-              Take or upload a photo
+              <ImagePlus aria-hidden="true" size={24} strokeWidth={1.5} />
+              Take or choose a photo
             </button>
           )}
           <input
@@ -178,131 +194,83 @@ export default function AddMealPage() {
             }}
           />
 
-          {/* AI Analyze button — shown when photo or description is available and no name set yet */}
-          {(photoBlob || foodDescription.trim()) && !name && (
-            <button
-              type="button"
-              onClick={handleAnalyze}
-              disabled={analyzing}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-citrus px-4 py-3 text-sm font-semibold text-ink shadow-soft disabled:opacity-50"
-            >
-              {analyzing ? (
-                <Loader2 aria-hidden="true" size={18} className="animate-spin" />
-              ) : (
-                <Sparkles aria-hidden="true" size={18} />
-              )}
-              {analyzing ? "Analyzing..." : "Analyze with AI"}
-            </button>
-          )}
-
-          {/* Describe what you ate — shown alongside photo or on its own */}
-          {!name && (
-            <div>
-              <label className="mb-2 block text-sm font-semibold text-ink">
-                {photoBlob ? "Add more details (optional)" : "Or describe what you ate"}
-              </label>
-              <textarea
-                value={foodDescription}
-                onChange={(e) => setFoodDescription(e.target.value)}
-                placeholder={photoBlob ? "e.g. Large portion of Pan Mee" : "e.g. 2 full boiled eggs with toast and coffee"}
-                rows={3}
-                className="w-full resize-none rounded-lg border border-ink/10 bg-white px-3 py-3 text-base outline-none ring-herb/30 focus:ring-4"
-              />
-            </div>
-          )}
-
-          {/* Meal name */}
           <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-ink">
-              Meal name
+            <span className="field-label">
+              {photoBlob ? "Details (optional)" : "Or describe the meal"}
             </span>
+            <textarea
+              value={foodDescription}
+              onChange={(e) => setFoodDescription(e.target.value)}
+              placeholder={
+                photoBlob
+                  ? "Large portion, no sugar in the coffee"
+                  : "2 boiled eggs, toast and coffee"
+              }
+              rows={3}
+              className="input resize-none"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={handleAnalyze}
+            disabled={analyzing || (!photoBlob && !foodDescription.trim())}
+            className="btn btn-secondary w-full"
+          >
+            {analyzing ? (
+              <Loader2 aria-hidden="true" size={18} strokeWidth={1.5} className="animate-spin" />
+            ) : (
+              <Sparkles aria-hidden="true" size={18} strokeWidth={1.5} className="text-herb" />
+            )}
+            {analyzing ? "Analyzing" : items.length > 0 ? "Re-estimate with AI" : "Estimate with AI"}
+          </button>
+        </section>
+
+        <section className="card space-y-4 p-4">
+          <label className="block">
+            <span className="field-label">Meal name (optional)</span>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              required
-              placeholder="Chicken rice"
-              className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base outline-none ring-herb/30 focus:ring-4"
+              placeholder="Defaults to the foods you add"
+              className="input"
             />
           </label>
 
-          {/* Meal type */}
           <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-ink">
-              Meal type
-            </span>
-            <select
-              value={mealType}
-              onChange={(e) => setMealType(e.target.value)}
-              className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base text-ink outline-none ring-herb/30 focus:ring-4"
-            >
+            <span className="field-label">Meal type</span>
+            <select value={mealType} onChange={(e) => setMealType(e.target.value)} className="input">
               {mealTypes.map((t) => (
-                <option key={t} value={t}>{t}</option>
+                <option key={t} value={t}>
+                  {t}
+                </option>
               ))}
             </select>
           </label>
-
-          {/* Macros */}
-          <div className="grid grid-cols-3 gap-3">
-            <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-ink">Carbs (g)</span>
-              <input
-                type="number"
-                min="0"
-                step="0.1"
-                value={carbs}
-                onChange={(e) => setCarbs(e.target.valueAsNumber || 0)}
-                className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base outline-none ring-herb/30 focus:ring-4"
-              />
-            </label>
-            <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-ink">Protein (g)</span>
-              <input
-                type="number"
-                min="0"
-                step="0.1"
-                value={protein}
-                onChange={(e) => setProtein(e.target.valueAsNumber || 0)}
-                className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base outline-none ring-herb/30 focus:ring-4"
-              />
-            </label>
-            <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-ink">Fats (g)</span>
-              <input
-                type="number"
-                min="0"
-                step="0.1"
-                value={fats}
-                onChange={(e) => setFats(e.target.valueAsNumber || 0)}
-                className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base outline-none ring-herb/30 focus:ring-4"
-              />
-            </label>
-          </div>
-
-          {/* Notes */}
-          <label className="block">
-            <span className="mb-2 block text-sm font-semibold text-ink">Notes</span>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="What did you eat?"
-              rows={5}
-              className="w-full resize-none rounded-lg border border-ink/10 bg-white px-3 py-3 text-base outline-none ring-herb/30 focus:ring-4"
-            />
-          </label>
         </section>
 
-        {/* Submit */}
-        <button
-          type="submit"
-          disabled={pending || !name}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-herb px-4 py-4 text-sm font-semibold text-white shadow-soft disabled:opacity-50"
-        >
-          {pending ? "Saving..." : "Save meal"}
-        </button>
+        <MealItemsEditor items={items} onChange={setItems} />
 
-        {error && (
-          <p className="text-center text-sm text-tomato">{error}</p>
-        )}
+        <label className="block">
+          <span className="field-label">Notes</span>
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Anything else to remember"
+            rows={3}
+            className="input resize-none"
+          />
+        </label>
+
+        {error && <p className="text-sm text-tomato">{error}</p>}
+
+        <StickySaveBar
+          totals={totals}
+          label="Save meal"
+          busyLabel="Saving"
+          busy={pending}
+          disabled={!canSave}
+        />
       </form>
     </main>
   );

@@ -144,9 +144,13 @@ export async function getTodayLog(date?: string, tzOffset = 0): Promise<DailyLog
   const mealTotals = await sumTodayMeals(userId, today, tzOffset);
 
   if (existing) {
-    // Sync multipliers from profile defaults if they changed
-    const effectiveCarbsMul = Number(profile.default_carbs_multiplier);
-    const effectiveProteinMul = Number(profile.default_protein_multiplier);
+    // Keep the exercise override while the toggle is on; otherwise follow profile defaults
+    const effectiveCarbsMul = existing.exercise_today
+      ? Number(existing.carbs_multiplier)
+      : Number(profile.default_carbs_multiplier);
+    const effectiveProteinMul = existing.exercise_today
+      ? Number(existing.protein_multiplier)
+      : Number(profile.default_protein_multiplier);
 
     const targets = calculateTargets(
       profile,

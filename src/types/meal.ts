@@ -14,6 +14,27 @@ export const mealTypes = [
 export type MealType =
   (typeof mealTypes)[number];
 
+export type MealItem = {
+  id?: string;
+  foodId?: string | null;
+  name: string;
+  servingLabel: string;
+  /** Number of servings eaten. Macros below are per ONE serving. */
+  quantity: number;
+  carbs: number;
+  protein: number;
+  fats: number;
+};
+
+export type FoodLibraryItem = {
+  id: string;
+  name: string;
+  servingLabel: string;
+  carbs: number;
+  protein: number;
+  fats: number;
+};
+
 export type Meal = {
   id: string;
   name: string;
@@ -26,6 +47,7 @@ export type Meal = {
   fats: number;
   notes: string;
   photoUrl?: string;
+  items?: MealItem[];
 };
 
 export type DailyLog = {

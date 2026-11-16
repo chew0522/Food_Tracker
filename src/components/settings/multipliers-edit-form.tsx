@@ -42,10 +42,10 @@ export function MultipliersEditForm() {
 
   return (
     <EditActions onSave={handleSave}>
-      <section className="space-y-4 rounded-lg bg-white/80 p-4 shadow-soft">
+      <section className="card space-y-4 p-4">
         <label className="block">
-          <span className="mb-2 block text-sm font-semibold text-ink">
-            Carbs multiplier
+          <span className="field-label">
+            Carbs (× body weight)
           </span>
           <input
             type="number"
@@ -54,12 +54,12 @@ export function MultipliersEditForm() {
             inputMode="decimal"
             value={carbsMultiplier}
             onChange={(event) => setCarbsMultiplier(event.target.valueAsNumber || 0)}
-            className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base outline-none ring-herb/30 focus:ring-4"
+            className="input"
           />
         </label>
         <label className="block">
-          <span className="mb-2 block text-sm font-semibold text-ink">
-            Protein multiplier
+          <span className="field-label">
+            Protein (× body weight)
           </span>
           <input
             type="number"
@@ -68,19 +68,19 @@ export function MultipliersEditForm() {
             inputMode="decimal"
             value={proteinMultiplier}
             onChange={(event) => setProteinMultiplier(event.target.valueAsNumber || 0)}
-            className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base outline-none ring-herb/30 focus:ring-4"
+            className="input"
           />
         </label>
-        <div className="rounded-lg bg-mist/80 p-3 text-center text-sm text-ink/60">
-          Daily targets are auto-calculated from your weight and multipliers.
+        <div className="rounded-lg bg-mist p-3 text-sm text-ink/65">
+          Daily carb and protein targets are your weight times these multipliers.
         </div>
 
         <button
           type="button"
           onClick={() => { setCarbsMultiplier(1.5); setProteinMultiplier(1.5); }}
-          className="flex w-full items-center justify-center rounded-lg border border-ink/15 bg-white/80 px-4 py-3 text-sm font-semibold text-ink"
+          className="btn btn-secondary w-full"
         >
-          Restore to default (1.5x)
+          Reset to 1.5×
         </button>
       </section>
     </EditActions>

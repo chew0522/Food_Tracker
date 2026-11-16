@@ -1,21 +1,13 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-
 import { MultipliersEditForm } from "@/components/settings/multipliers-edit-form";
+import { BackLink } from "@/components/ui/back-link";
 import { PageHeader } from "@/components/ui/page-header";
 
-export default function MultipliersSettingsPage() {
+export default function Page() {
   return (
-    <main className="space-y-5">
-      <Link
-        href="/settings"
-        className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/80 text-ink shadow-soft"
-        aria-label="Back to settings"
-      >
-        <ArrowLeft aria-hidden="true" size={20} />
-      </Link>
+    <main className="space-y-6">
+      <BackLink href="/settings" label="Back to settings" />
 
-      <PageHeader eyebrow="Edit" title="Multipliers" />
+      <PageHeader title="Multipliers" />
       <MultipliersEditForm />
     </main>
   );

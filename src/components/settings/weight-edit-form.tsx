@@ -37,9 +37,9 @@ export function WeightEditForm() {
 
   return (
     <EditActions onSave={handleSave}>
-      <section className="space-y-4 rounded-lg bg-white/80 p-4 shadow-soft">
+      <section className="card space-y-4 p-4">
         <label className="block">
-          <span className="mb-2 block text-sm font-semibold text-ink">
+          <span className="field-label">
             Weight (kg)
           </span>
           <input
@@ -48,7 +48,7 @@ export function WeightEditForm() {
             inputMode="decimal"
             value={weight}
             onChange={(event) => setWeight(event.target.valueAsNumber || 0)}
-            className="w-full rounded-lg border border-ink/10 bg-white px-3 py-3 text-base outline-none ring-herb/30 focus:ring-4"
+            className="input"
           />
         </label>
       </section>

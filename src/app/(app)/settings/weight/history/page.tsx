@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 
+import { BackLink } from "@/components/ui/back-link";
 import { PageHeader } from "@/components/ui/page-header";
 
 type WeightEntry = {
@@ -94,34 +95,27 @@ export default function WeightHistoryPage() {
 
   return (
     <main className="space-y-5">
-      <Link
-        href="/settings"
-        className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/80 text-ink shadow-soft"
-        aria-label="Back to settings"
-      >
-        <ArrowLeft aria-hidden="true" size={20} />
-      </Link>
+      <BackLink href="/settings" label="Back to settings" />
 
       <PageHeader
-        eyebrow="History"
         title="Weight"
         action={
           <Link
             href="/settings/weight"
             aria-label="Edit weight"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-herb text-white shadow-soft"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-ink/10 bg-white text-ink transition-colors hover:bg-mist"
           >
-            <Pencil aria-hidden="true" size={20} />
+            <Pencil aria-hidden="true" size={16} strokeWidth={1.5} />
           </Link>
         }
       />
 
-      <section className="rounded-lg bg-white/80 p-4 shadow-soft">
+      <section className="card p-4">
         {logs.length < 2 ? (
-          <div className="flex items-center justify-center py-12 text-sm text-ink/60">
+          <div className="flex items-center justify-center py-12 text-sm text-ink/65">
             {logs.length === 0
-              ? "No weight records yet. Save your weight to start tracking."
-              : "Log your weight at least twice to see the chart."}
+              ? "No weight entries yet"
+              : "Log your weight twice to see the chart"}
           </div>
         ) : (
           <svg
@@ -141,7 +135,7 @@ export default function WeightHistoryPage() {
                     y1={y}
                     x2={w - pad.right}
                     y2={y}
-                    stroke="#E7ECE9"
+                    stroke="#1B2420" strokeOpacity="0.1"
                     strokeWidth="1"
                   />
                   <text
@@ -149,10 +143,10 @@ export default function WeightHistoryPage() {
                     y={y}
                     textAnchor="end"
                     dominantBaseline="middle"
-                    fill="#1F2933"
+                    fill="#1B2420"
                     fontSize="11"
-                    fontWeight="600"
-                    opacity="0.5"
+                    fontWeight="500"
+                    opacity="0.6"
                   >
                     {Math.round(val)}
                   </text>
@@ -194,10 +188,10 @@ export default function WeightHistoryPage() {
                     x={xScale(i)}
                     y={h - pad.bottom + 18}
                     textAnchor="middle"
-                    fill="#1F2933"
+                    fill="#1B2420"
                     fontSize="10"
-                    fontWeight="600"
-                    opacity="0.5"
+                    fontWeight="500"
+                    opacity="0.6"
                   >
                     {formatDate(l.date)}
                   </text>
@@ -209,30 +203,26 @@ export default function WeightHistoryPage() {
 
       {/* Latest weight summary */}
       {logs.length > 0 && (
-        <section className="rounded-lg bg-white/80 p-4 shadow-soft">
+        <section className="card p-4">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold uppercase text-ink/50">
+              <p className="text-sm text-ink/65">
                 Current weight
               </p>
-              <p className="mt-1 text-2xl font-bold text-ink">
+              <p className="mt-1 text-3xl font-semibold tabular-nums text-ink">
                 {logs[logs.length - 1].weight}
-                <span className="ml-1 text-base font-semibold text-ink/40">
+                <span className="ml-1 text-base font-normal text-ink/55">
                   {logs[logs.length - 1].unit}
                 </span>
               </p>
             </div>
             {logs.length > 1 && (
               <div className="text-right">
-                <p className="text-xs font-semibold uppercase text-ink/50">
+                <p className="text-sm text-ink/65">
                   Change
                 </p>
                 <p
-                  className={`mt-1 text-lg font-bold ${
-                    logs[logs.length - 1].weight >= logs[0].weight
-                      ? "text-tomato"
-                      : "text-herb"
-                  }`}
+                  className="mt-1 text-lg font-semibold tabular-nums text-ink"
                 >
                   {(logs[logs.length - 1].weight - logs[0].weight) >= 0
                     ? "+"
@@ -250,30 +240,30 @@ export default function WeightHistoryPage() {
 
       {/* All entries */}
       {logs.length > 0 && (
-        <section className="rounded-lg bg-white/80 p-4 shadow-soft">
-          <h3 className="mb-3 text-sm font-bold text-ink">All entries</h3>
-          <div className="space-y-2">
+        <section className="card p-4">
+          <h3 className="mb-2 text-base font-semibold text-ink">All entries</h3>
+          <div>
             {[...logs].reverse().map((l) => (
               <div
                 key={l.id}
-                className="flex items-center justify-between rounded-lg bg-mist/70 px-3 py-2"
+                className="flex items-center justify-between border-b border-ink/10 py-2 last:border-b-0"
               >
-                <span className="text-sm text-ink/60">
+                <span className="text-sm text-ink/65">
                   {formatDisplayDate(l.date)}
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-ink">
+                  <span className="text-sm font-semibold tabular-nums text-ink">
                     {l.weight}{" "}
-                    <span className="font-normal text-ink/40">{l.unit}</span>
+                    <span className="font-normal text-ink/55">{l.unit}</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => handleDelete(l.id)}
                     disabled={deletingId === l.id}
-                    className="rounded-full p-1.5 text-ink/30 hover:bg-tomato/10 hover:text-tomato disabled:opacity-30"
+                    className="rounded-full p-1.5 text-ink/45 hover:bg-tomato/10 hover:text-tomato disabled:opacity-30"
                     aria-label="Delete entry"
                   >
-                    <Trash2 aria-hidden="true" size={15} />
+                    <Trash2 aria-hidden="true" size={16} strokeWidth={1.5} />
                   </button>
                 </div>
               </div>

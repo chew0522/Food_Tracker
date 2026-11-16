@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -9,7 +10,9 @@ export async function GET(request: Request) {
 
   // Validate the secret from the request header
   const authHeader = request.headers.get("x-cron-secret");
-  if (authHeader !== cronSecret) {
+  const a = Buffer.from(authHeader ?? "");
+  const b = Buffer.from(cronSecret);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -20,10 +23,12 @@ export async function GET(request: Request) {
     const cutoff = sevenDaysAgo.toISOString();
 
     // Find old meals with photos
-    const { data: oldMeals } = await supabase
+    const { data: oldMeals, error: selectError } = await supabase
       .from("meals")
       .select("id, user_id")
       .lt("eaten_at", cutoff);
+
+    if (selectError) throw selectError;
 
     if (!oldMeals || oldMeals.length === 0) {
       return NextResponse.json({ deleted: 0 });
@@ -32,10 +37,12 @@ export async function GET(request: Request) {
     const mealIds = oldMeals.map((m) => m.id);
 
     // Get storage paths for photos to delete
-    const { data: photos } = await supabase
+    const { data: photos, error: photosError } = await supabase
       .from("meal_photos")
       .select("storage_path")
       .in("meal_id", mealIds);
+
+    if (photosError) throw photosError;
 
     // Delete storage files
     if (photos && photos.length > 0) {
@@ -44,7 +51,10 @@ export async function GET(request: Request) {
         .filter(Boolean) as string[];
 
       if (storagePaths.length > 0) {
-        await supabase.storage.from("food-photos").remove(storagePaths);
+        const { error: removeError } = await supabase.storage
+          .from("food-photos")
+          .remove(storagePaths);
+        if (removeError) throw removeError;
       }
     }
 

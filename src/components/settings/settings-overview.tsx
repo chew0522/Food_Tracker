@@ -66,29 +66,20 @@ export function SettingsOverview() {
   }
 
   return (
-    <section className="space-y-5">
-      <div className="rounded-lg bg-white/80 p-4 shadow-soft">
+    <section className="space-y-6">
+      <div className="card p-4">
         <div className="flex flex-col items-center gap-3">
-          <label className="relative flex h-28 w-28 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-mist text-herb shadow-soft">
+          <label className="relative flex h-24 w-24 cursor-pointer items-center justify-center overflow-hidden rounded-full bg-mist text-ink/35">
             {photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={photoUrl}
-                alt="Profile preview"
-                className="h-full w-full object-cover"
-              />
+              <img src={photoUrl} alt="Profile preview" className="h-full w-full object-cover" />
             ) : (
-              <UserRound aria-hidden="true" size={48} />
+              <UserRound aria-hidden="true" size={40} strokeWidth={1.5} />
             )}
-            <span className="absolute bottom-1 right-1 inline-flex h-9 w-9 items-center justify-center rounded-full bg-herb text-white shadow-soft">
-              <Camera aria-hidden="true" size={17} />
+            <span className="absolute bottom-1 right-1 inline-flex h-8 w-8 items-center justify-center rounded-full border border-ink/10 bg-white text-ink">
+              <Camera aria-hidden="true" size={16} strokeWidth={1.5} />
             </span>
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={handlePhotoChange}
-            />
+            <input type="file" accept="image/*" className="sr-only" onChange={handlePhotoChange} />
           </label>
 
           {editingName ? (
@@ -97,15 +88,15 @@ export function SettingsOverview() {
                 type="text"
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") handleNameSave(); if (e.key === "Escape") setEditingName(false); }}
-                className="w-full rounded-lg border border-ink/10 bg-white px-3 py-2 text-base text-center font-bold outline-none ring-herb/30 focus:ring-4"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleNameSave();
+                  if (e.key === "Escape") setEditingName(false);
+                }}
+                aria-label="Display name"
+                className="input-sm text-center font-medium"
                 autoFocus
               />
-              <button
-                type="button"
-                onClick={handleNameSave}
-                className="rounded-lg bg-herb px-4 py-2 text-sm font-semibold text-white"
-              >
+              <button type="button" onClick={handleNameSave} className="btn btn-primary min-h-0 py-2">
                 Save
               </button>
             </div>
@@ -113,7 +104,7 @@ export function SettingsOverview() {
             <button
               type="button"
               onClick={() => setEditingName(true)}
-              className="text-lg font-bold text-ink hover:underline"
+              className="text-lg font-semibold text-ink hover:underline"
             >
               {profile?.displayName || "Add display name"}
             </button>
@@ -121,7 +112,7 @@ export function SettingsOverview() {
         </div>
       </div>
 
-      <div className="space-y-3 rounded-lg bg-white/80 p-2 shadow-soft">
+      <div className="card divide-y divide-ink/10">
         <SettingsLink
           href="/settings/weight"
           label="Weight"
@@ -130,38 +121,48 @@ export function SettingsOverview() {
         <SettingsLink
           href="/settings/multipliers"
           label="Multipliers"
-          value={`C ${carbsMul}x &middot; P ${proteinMul}x`}
+          value={`Carbs ${carbsMul}× · Protein ${proteinMul}×`}
         />
-        <div className="px-3 py-2">
-          <p className="text-sm font-semibold text-ink/60">Daily targets (auto-calculated)</p>
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            <div className="rounded-lg bg-mist/80 px-2 py-2 text-center">
-              <p className="text-xs font-semibold text-ink/50">Carbs</p>
-              <p className="text-sm font-bold text-ink">{targetCarbs}g</p>
-            </div>
-            <div className="rounded-lg bg-mist/80 px-2 py-2 text-center">
-              <p className="text-xs font-semibold text-ink/50">Protein</p>
-              <p className="text-sm font-bold text-ink">{targetProtein}g</p>
-            </div>
-            <div className="rounded-lg bg-mist/80 px-2 py-2 text-center">
-              <p className="text-xs font-semibold text-ink/50">Fats</p>
-              <p className="text-sm font-bold text-ink">{targetFats}g</p>
-            </div>
+        <SettingsLink
+          href="/settings/foods"
+          label="My foods"
+          value="Foods you eat often, ready to pick when logging"
+        />
+      </div>
+
+      <div className="card p-4">
+        <h2 className="text-base font-semibold text-ink">Daily targets</h2>
+        <p className="mt-1 text-sm text-ink/65">Calculated from your weight and multipliers</p>
+        <div className="mt-3 border-t-2 border-ink text-sm tabular-nums">
+          <TargetRow label="Carbs" dot="bg-carb" value={`${targetCarbs} g`} />
+          <TargetRow label="Protein" dot="bg-protein" value={`${targetProtein} g`} />
+          <TargetRow label="Fats" dot="bg-fat" value={`${targetFats} g`} />
+          <div className="flex items-baseline justify-between border-t-2 border-ink py-3">
+            <span className="font-semibold text-ink">Calories</span>
+            <span className="text-lg font-semibold text-ink">{caloriesTarget} kcal</span>
           </div>
-        </div>
-        <div className="rounded-lg bg-herb px-4 py-4 text-white">
-          <p className="text-sm font-semibold opacity-80">Calories target</p>
-          <p className="mt-2 text-3xl font-bold">{caloriesTarget}</p>
         </div>
       </div>
 
       <form action="/auth/signout" method="post">
-        <button className="flex w-full items-center justify-center gap-2 rounded-lg bg-tomato px-4 py-4 text-sm font-semibold text-white shadow-soft">
-          <LogOut aria-hidden="true" size={18} />
+        <button className="btn btn-secondary w-full">
+          <LogOut aria-hidden="true" size={16} strokeWidth={1.5} />
           Log out
         </button>
       </form>
     </section>
+  );
+}
+
+function TargetRow({ label, dot, value }: { label: string; dot: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between border-b border-ink/10 py-3">
+      <span className="flex items-center gap-2 font-medium text-ink">
+        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dot}`} />
+        {label}
+      </span>
+      <span className="text-ink">{value}</span>
+    </div>
   );
 }
 
@@ -173,15 +174,12 @@ type SettingsLinkProps = {
 
 function SettingsLink({ href, label, value }: SettingsLinkProps) {
   return (
-    <Link
-      href={href}
-      className="flex items-center justify-between gap-4 rounded-lg px-3 py-4"
-    >
-      <div>
-        <p className="text-base font-bold text-ink">{label}</p>
-        <p className="mt-1 text-sm text-ink/60" dangerouslySetInnerHTML={{ __html: value }} />
+    <Link href={href} className="flex items-center justify-between gap-4 px-4 py-4 transition-colors hover:bg-mist/50">
+      <div className="min-w-0">
+        <p className="text-base font-medium text-ink">{label}</p>
+        <p className="mt-1 text-sm text-ink/65">{value}</p>
       </div>
-      <ChevronRight aria-hidden="true" className="text-ink/35" size={22} />
+      <ChevronRight aria-hidden="true" className="shrink-0 text-ink/35" size={20} strokeWidth={1.5} />
     </Link>
   );
 }

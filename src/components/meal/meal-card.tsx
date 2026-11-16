@@ -1,77 +1,46 @@
 import Link from "next/link";
-import { ChevronRight, Utensils } from "lucide-react";
+import { Utensils } from "lucide-react";
 
-import { getMealTypeTagClasses } from "@/lib/meal-types";
-import { getMealDateLabel } from "@/lib/meals";
+import { MacroLine } from "@/components/meal/macro-line";
 import type { Meal } from "@/types/meal";
 
 type MealCardProps = {
   meal: Meal;
 };
 
-export function MealCard({ meal }: MealCardProps) {
-  function formatLocalTime(iso: string) {
-    const d = new Date(iso);
-    return d.toLocaleTimeString("en-US", {
-      hour: "numeric", minute: "2-digit", hour12: true,
-    });
-  }
+function formatLocalTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
 
+export function MealCard({ meal }: MealCardProps) {
   return (
     <Link
       href={`/meals/${meal.id}`}
-      className="flex items-center gap-3 rounded-lg bg-white/80 p-3 shadow-soft"
+      className="card flex items-center gap-3 p-3 transition-colors hover:bg-mist/50"
     >
-      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-mist text-herb">
-        <Utensils aria-hidden="true" size={24} />
+      <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-mist text-ink/35">
+        {meal.photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={meal.photoUrl} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <Utensils aria-hidden="true" size={22} strokeWidth={1.5} />
+        )}
       </div>
-      <div className="min-w-0 flex-1 space-y-3">
-        <p className="truncate text-base font-bold text-ink">{meal.name}</p>
-        <p className="text-sm text-ink/60">
-          {getMealDateLabel(meal.loggedDate)} - {formatLocalTime(meal.loggedAt)}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-base font-medium text-ink">{meal.name}</p>
+        <p className="text-sm text-ink/65">
+          {formatLocalTime(meal.loggedAt)} · {meal.mealType}
         </p>
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <MacroValue label="Carbs" value={`${meal.carbs}g`} />
-          <MacroValue label="Protein" value={`${meal.protein}g`} />
-          <MacroValue label="Fats" value={`${meal.fats}g`} />
-        </div>
-        <div className="grid grid-cols-2 gap-2 text-center">
-          <MacroValue label="Calories" value={`${meal.calories}`} />
-          <MealTypeValue mealType={meal.mealType} />
-        </div>
+        <MacroLine carbs={meal.carbs} protein={meal.protein} fats={meal.fats} />
       </div>
-      <ChevronRight aria-hidden="true" className="text-ink/35" size={20} />
+      <div className="shrink-0 text-right">
+        <p className="text-lg font-semibold tabular-nums text-ink">{meal.calories}</p>
+        <p className="text-xs text-ink/55">kcal</p>
+      </div>
     </Link>
-  );
-}
-
-type MacroValueProps = {
-  label: string;
-  value: string;
-};
-
-function MacroValue({ label, value }: MacroValueProps) {
-  return (
-    <div className="rounded-lg bg-mist/70 px-2 py-2">
-      <p className="text-[11px] font-semibold uppercase text-ink/50">{label}</p>
-      <p className="mt-1 truncate text-sm font-bold text-ink">{value}</p>
-    </div>
-  );
-}
-
-function MealTypeValue({ mealType }: Pick<Meal, "mealType">) {
-  return (
-    <div className="rounded-lg bg-mist/70 px-2 py-2">
-      <p className="text-[11px] font-semibold uppercase text-ink/50">
-        Meal type
-      </p>
-      <p
-        className={`mt-1 truncate rounded-full px-2 py-1 text-xs font-bold ${getMealTypeTagClasses(
-          mealType,
-        )}`}
-      >
-        {mealType}
-      </p>
-    </div>
   );
 }
