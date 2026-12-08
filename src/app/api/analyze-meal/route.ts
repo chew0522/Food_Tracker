@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
-import { GoogleGenerativeAI, type Part } from "@google/generative-ai";
+import type { Part } from "@google/generative-ai";
 
+import { generateWithFallback, ModelsBusyError } from "@/lib/gemini/generate";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isMealType, isValidImage, parseNumber } from "@/lib/validation";
 
 const MAX_TEXT_CHARS = 1000;
+
+// Leaves room to try each fallback model before the host cuts the request off
+export const maxDuration = 60;
 
 const SYSTEM_PROMPT = `You are a food nutrition analyzer. Given a food description (and optionally a photo of a meal), identify each separate food or drink item and estimate its nutritional content for the portion shown or described.
 Respond ONLY with valid JSON in this exact format, no other text:
@@ -51,9 +55,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Description is too long" }, { status: 400 });
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: "gemini-3.1-flash-lite" });
-
     const contents: Part[] = [{ text: SYSTEM_PROMPT }];
 
     if (text) {
@@ -70,9 +71,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const result = await model.generateContent(contents);
-
-    const raw = result.response.text().trim();
+    const raw = await generateWithFallback(apiKey, contents);
 
     // Try to extract JSON from the response (it may be wrapped in markdown)
     const jsonMatch = raw.match(/\{[\s\S]*\}/);
@@ -115,6 +114,9 @@ export async function POST(request: Request) {
       items,
     });
   } catch (err) {
+    if (err instanceof ModelsBusyError) {
+      return NextResponse.json({ error: err.message }, { status: 503 });
+    }
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Analysis failed" },
       { status: 500 },
